@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Practice Plan</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Practice Plan" />
+<meta name="theme-color" content="#0b3d24" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="top-bar">
+  <button class="nav-btn" id="btn-prev">&larr;</button>
+  <div class="date-block">
+    <div id="date-badge" class="date-badge" hidden></div>
+    <h1 id="date-heading">Practice Plan</h1>
+  </div>
+  <button class="nav-btn" id="btn-next">&rarr;</button>
+</header>
+
+<div class="filter-row" id="filter-row"></div>
+
+<main id="period-list" class="period-list"></main>
+
+<div id="empty-state" class="empty-state" hidden>
+  <div class="empty-emoji">🏈</div>
+  <p>No practice scheduled for this date.</p>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
