@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Coach Guide — Practice Planner</title>
+<meta name="description" content="How to add drills to the library, build a practice plan, and view it on the website." />
+<meta name="theme-color" content="#0b3d24" />
+<style>
+  :root {
+    --bg: #f6f4ee;
+    --surface: #ffffff;
+    --surface-2: #eef1ea;
+    --text: #1b231f;
+    --text-muted: #5c6660;
+    --heading: #0b3d24;
+    --accent: #f2b134;
+    --accent-ink: #3a2900;
+    --border: #dfe3dd;
+    --rule: #c9cfc6;
+    --mono-bg: #eef1ea;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101713;
+      --surface: #172019;
+      --surface-2: #1c2620;
+      --text: #eef2ea;
+      --text-muted: #9aa79f;
+      --heading: #7ed3a3;
+      --accent: #f2b134;
+      --accent-ink: #241a00;
+      --border: #2a352d;
+      --rule: #2a352d;
+      --mono-bg: #1c2620;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; background: var(--bg); }
+
+  body {
+    color: var(--text);
+    font-family: Georgia, "Iowan Old Style", "Charter", "Cambria", serif;
+    font-size: 17px;
+    line-height: 1.6;
+  }
+
+  .page {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 56px 24px 96px;
+  }
+
+  .eyebrow {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: 12.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--heading);
+    margin: 0 0 10px;
+  }
+
+  h1 {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: clamp(30px, 6vw, 42px);
+    letter-spacing: -0.01em;
+    color: var(--heading);
+    margin: 0 0 6px;
+    text-wrap: balance;
+  }
+
+  .subtitle {
+    color: var(--text-muted);
+    font-size: 17.5px;
+    margin: 0 0 28px;
+    max-width: 58ch;
+  }
+
+  .quicklinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0 0 48px;
+  }
+
+  .quicklinks a {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    text-decoration: none;
+    color: var(--heading);
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    padding: 10px 16px;
+    border-radius: 8px;
+  }
+
+  .quicklinks a.primary {
+    background: var(--heading);
+    border-color: var(--heading);
+    color: var(--bg);
+  }
+
+  .hashrule {
+    height: 10px;
+    margin: 52px 0 40px;
+    background-image: repeating-linear-gradient(
+      90deg,
+      var(--rule) 0,
+      var(--rule) 2px,
+      transparent 2px,
+      transparent 14px
+    );
+    background-position: center;
+    background-size: 100% 2px;
+    background-repeat: no-repeat;
+  }
+
+  section h2 {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: 24px;
+    color: var(--heading);
+    margin: 0 0 4px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    text-wrap: balance;
+  }
+
+  .step-num {
+    font-size: 15px;
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-radius: 999px;
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+  }
+
+  section .section-sub {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: var(--text-muted);
+    font-size: 14.5px;
+    margin: 0 0 22px;
+  }
+
+  p { margin: 0 0 16px; }
+
+  h3 {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 28px 0 10px;
+  }
+
+  code, .tag {
+    font-family: "SF Mono", "Consolas", "Roboto Mono", monospace;
+    font-size: 0.86em;
+    background: var(--mono-bg);
+    border-radius: 4px;
+    padding: 0.12em 0.4em;
+    white-space: nowrap;
+  }
+
+  ol, ul {
+    padding-left: 22px;
+    margin: 0 0 18px;
+  }
+  li { margin-bottom: 8px; }
+
+  .table-wrap { overflow-x: auto; margin: 0 0 20px; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 15px;
+    background: var(--surface);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 12.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    background: var(--surface-2);
+  }
+  tr:last-child td { border-bottom: none; }
+
+  .callout {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 0 0 20px;
+  }
+  .callout p:last-child { margin-bottom: 0; }
+  .callout .label {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-ink);
+    background: var(--accent);
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 5px;
+    margin-bottom: 8px;
+  }
+
+  .mock-sheet {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 0 0 22px;
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+  }
+  .mock-row {
+    display: grid;
+    grid-template-columns: 42% 58%;
+  }
+  .mock-row + .mock-row { border-top: 1px solid var(--border); }
+  .mock-row .k {
+    padding: 10px 14px;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border-right: 1px solid var(--border);
+  }
+  .mock-row .v {
+    padding: 10px 14px;
+    color: var(--text);
+  }
+  .mock-row.readout .v { color: var(--heading); font-weight: 700; }
+
+  .faq dt {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-weight: 700;
+    margin-top: 18px;
+  }
+  .faq dd { margin: 4px 0 0; color: var(--text-muted); }
+
+  footer {
+    margin-top: 56px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  a { color: var(--heading); }
+
+  @media (max-width: 480px) {
+    .mock-row { grid-template-columns: 46% 54%; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <p class="eyebrow">Coach Reference</p>
+  <h1>Running the Practice Planner</h1>
+  <p class="subtitle">
+    How to stock the drill library, build out a practice, and pull it up on the sideline.
+    Everything below happens in one Google Sheet — the website just displays whatever's in it.
+  </p>
+
+  <div class="quicklinks">
+    <a class="primary" href="./index.html">View this week's practice →</a>
+    <a href="https://docs.google.com/spreadsheets/d/1TNmZhj0uG4If5xM2sj2r1343uvepnjfb3gqgH1Aa8cA/edit">Open the Sheet</a>
+    <a href="https://kyleedwardhoegh-sys.github.io/maple-grove-crimson/">Team Website</a>
+  </div>
+
+  <div class="callout">
+    <div class="label">Before you start</div>
+    <p>You'll need edit access to the Sheet — ask Kyle to share it with your Google account if you don't have it yet. The website link needs no login; send it to players and parents freely.</p>
+  </div>
+
+  <section id="library">
+    <h2><span class="step-num">1</span> Add drills to the Library</h2>
+    <p class="section-sub">Drill Library tab — your reusable catalog. Add a drill once, use it in any practice from then on.</p>
+
+    <p>Each row is one drill. <code>Drill Name</code> and <code>Typical Duration (min)</code> are the only two that matter for the tool to work — everything else is genuinely optional, fill in what you have time for.</p>
+
+    <div class="table-wrap">
+      <table>
+        <tr><th>Column</th><th>What goes in it</th></tr>
+        <tr><td><code>Drill Name</code> <span class="tag">required</span></td><td>What you'll look for in the dropdown when building a practice. Make it specific enough to tell apart from similar drills.</td></tr>
+        <tr><td><code>Typical Duration (min)</code> <span class="tag">required</span></td><td>How long this drill usually runs. The practice plan uses this to schedule every drill's start time — leave it blank and it'll default to 10 minutes so nothing breaks, but worth going back and setting the real number.</td></tr>
+        <tr><td><code>YouTube Link</code></td><td>Optional. If it's there, players can tap the drill on the website and watch it explained.</td></tr>
+        <tr><td><code>Position Group</code></td><td>Optional. Pick from the dropdown: QB, RB, WR, OL, DL, LB, DB, Special Teams, or Full Team. Leave it blank for a drill that isn't tied to one group — it'll still show up under every filter on the website.</td></tr>
+        <tr><td><code>Drill Type</code></td><td>Optional. Pick from the dropdown: Blocking, Tackling, Route Running, Ball Security, Conditioning, Agility, Special Teams, or Fundamentals.</td></tr>
+        <tr><td><code>Equipment</code></td><td>Optional. Cones, bags, sleds — whatever it needs.</td></tr>
+        <tr><td><code>Notes</code></td><td>Optional coaching points. These carry over automatically when the drill's used in a practice plan.</td></tr>
+      </table>
+    </div>
+
+    <p>Don't see the Position Group or Drill Type you need in the dropdown list? Type your own in anyway — it'll still work, you might just see a small warning triangle on the cell, which is safe to ignore.</p>
+  </section>
+
+  <div class="hashrule"></div>
+
+  <section id="plan">
+    <h2><span class="step-num">2</span> Build or edit a practice plan</h2>
+    <p class="section-sub">Practice Plan tab — always shows the most recent practice. Building a new one means writing over the last one.</p>
+
+    <h3>First, the top four rows — fill these in once per practice</h3>
+    <div class="mock-sheet">
+      <div class="mock-row"><div class="k">Practice Date</div><div class="v">e.g. 8/21/2026</div></div>
+      <div class="mock-row"><div class="k">Start Time</div><div class="v">e.g. 6:00 PM</div></div>
+      <div class="mock-row"><div class="k">Total Duration (min)</div><div class="v">e.g. 90</div></div>
+      <div class="mock-row readout"><div class="k">Time Used / Remaining</div><div class="v">fills itself in — don't type here</div></div>
+    </div>
+
+    <h3>Then, row 7 down — one drill per row, in the order they'll run</h3>
+    <p>Click into the <code>Drill Name</code> cell and pick from the dropdown. The moment you do, three things happen automatically:</p>
+    <ol>
+      <li><code>Position Group</code>, <code>Duration</code>, and <code>Notes</code> fill in from the Library.</li>
+      <li><code>Start Time</code> calculates itself — the first drill starts at your practice Start Time, and every drill after that starts when the one before it ends.</li>
+      <li>Your cursor jumps straight to the next row's <code>Drill Name</code> cell, ready for the next pick.</li>
+    </ol>
+    <p>Keep going until the "Time Used / Remaining" readout at the top tells you the practice is full.</p>
+
+    <div class="callout">
+      <div class="label">You can still override anything</div>
+      <p>Change <code>Position Group</code> or <code>Duration</code> by hand after picking a drill — say, running a normally-Full-Team drill with just the WRs today. It'll stick, unless you change the Drill Name in that row again, which re-fills it from the Library.</p>
+    </div>
+
+    <div class="callout">
+      <div class="label">If you see a Duration of 10 you didn't type</div>
+      <p>That's the safety net — if a drill's Duration comes up blank (usually because it wasn't set in the Library), it defaults to 10 minutes automatically so the rest of the schedule doesn't break. Just overwrite it with the real number whenever you catch it.</p>
+    </div>
+
+    <p>Only one practice lives on this sheet at a time — there's no archive of past practices yet. If that changes, this guide will get an update.</p>
+  </section>
+
+  <div class="hashrule"></div>
+
+  <section id="website">
+    <h2><span class="step-num">3</span> View it on the website</h2>
+    <p class="section-sub">No login, works on any phone or the sideline tablet — just the link, always current.</p>
+
+    <p><strong><a href="./index.html">kyleedwardhoegh-sys.github.io/football-practice-planner</a></strong></p>
+
+    <p>It shows every drill from the Sheet in order, with its scheduled time and position group. A few things to know:</p>
+    <ul>
+      <li>Tapping a drill that has a video expands it right there, in place.</li>
+      <li>The filter chips at the top narrow the list to one position group at a time — Full Team drills always show no matter which filter is active, since they apply to everyone.</li>
+      <li>The bar at the top mirrors the Sheet's "Time Used / Remaining" readout.</li>
+      <li>Edits in the Sheet show up on refresh — nothing to publish or save separately.</li>
+    </ul>
+  </section>
+
+  <div class="hashrule"></div>
+
+  <section id="faq">
+    <h2>Common snags</h2>
+    <dl class="faq">
+      <dt>The Drill Name dropdown is empty.</dt>
+      <dd>Nothing's been added to the Drill Library tab yet — start there.</dd>
+
+      <dt>I typed a Start Time but the schedule didn't update.</dt>
+      <dd>Type it as an actual time — "6:00 PM" or "18:00" — not a description like "six-ish." The Sheet needs to recognize it as a real time to calculate off of it.</dd>
+
+      <dt>The website still shows last week's practice.</dt>
+      <dd>Refresh the page. If it's still stale, double check the Sheet actually saved — Google Sheets autosaves, but a flaky connection can occasionally lag behind.</dd>
+
+      <dt>I want to insert a water break or reorder drills.</dt>
+      <dd>Right-click a row number in the Sheet → Insert row, or drag a row's number to move it. The schedule recalculates automatically either way.</dd>
+    </dl>
+  </section>
+
+  <footer>
+    Football Practice Planner · maintained by Kyle · ask him for Sheet access or to add a new Position Group / Drill Type.
+  </footer>
+
+</div>
+</body>
+</html>
