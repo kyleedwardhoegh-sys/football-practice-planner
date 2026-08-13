@@ -1,5 +1,4 @@
-// Placeholder until the Apps Script is deployed and the real /exec URL is known.
-const API_BASE = "REPLACE_WITH_APPS_SCRIPT_URL";
+const API_BASE = "https://script.google.com/macros/s/AKfycbx7cbXUqEhBbsJKEeOvEIA_JQspWPChcIt_tgyz4a-AaSjJWSmfHzdmEl5CaDKMoGyN/exec";
 
 const state = {
   practiceDates: [],
