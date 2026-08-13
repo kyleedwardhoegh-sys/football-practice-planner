@@ -127,6 +127,8 @@ function advanceToNextRow(sheet, row) {
   sheet.setActiveSelection(sheet.getRange(row + 1, COL_DRILL_NAME));
 }
 
+var DEFAULT_DURATION_MIN = 10;
+
 // Cascades Start Time down the drill list from the practice's Start Time
 // (row 2), each drill starting when the previous one's duration ends, and
 // updates the used/remaining readout against Total Duration (row 3).
@@ -140,22 +142,20 @@ function recomputeSchedule(sheet) {
     var drillName = sheet.getRange(row, COL_DRILL_NAME).getValue();
     if (!drillName) continue;
     var startCell = sheet.getRange(row, COL_START_TIME);
-    var duration = Number(sheet.getRange(row, COL_DURATION).getValue()) || 0;
+    var durationCell = sheet.getRange(row, COL_DURATION);
+    var duration = Number(durationCell.getValue()) || 0;
 
-    // Duration is the one field the schedule can't work without — flag it
-    // clearly instead of silently collapsing every later drill onto the
-    // same start time.
+    // No duration on file for this drill (or it was never given one in the
+    // Library) — assume a safe default rather than breaking the schedule,
+    // but write it into the cell so it's visible and easy to correct.
     if (!duration) {
-      startCell.setNumberFormat('@').setFontColor('#c0392b').setValue('Needs duration');
-      cursor = null;
-      continue;
+      duration = DEFAULT_DURATION_MIN;
+      durationCell.setValue(duration);
     }
 
     if (cursor) {
-      startCell.setNumberFormat('h:mm am/pm').setFontColor(null).setValue(cursor);
+      startCell.setNumberFormat('h:mm am/pm').setValue(cursor);
       cursor = new Date(cursor.getTime() + duration * 60000);
-    } else {
-      startCell.setNumberFormat('h:mm am/pm').setFontColor(null).setValue('');
     }
     totalUsed += duration;
   }
