@@ -41,8 +41,23 @@ function embedUrl(youtubeLink) {
 // ---------- Load & render ----------
 
 async function init() {
-  state.practice = await apiGet("getPractice");
+  try {
+    state.practice = await apiGet("getPractice");
+  } catch (err) {
+    showLoadError();
+    return;
+  }
+  document.getElementById("loading-state").hidden = true;
+  document.getElementById("filter-row").hidden = false;
   render();
+}
+
+function showLoadError() {
+  const el = document.getElementById("loading-state");
+  el.innerHTML = `
+    <p>Couldn't load the practice plan — the connection may be slow or down.</p>
+    <button class="retry-btn" onclick="init()">Try again</button>
+  `;
 }
 
 function render() {
