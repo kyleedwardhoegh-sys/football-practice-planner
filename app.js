@@ -90,7 +90,10 @@ function renderFilters() {
 }
 
 function drillMatchesFilter(drill) {
-  return state.filter === "All" || drill.positionGroup === state.filter || drill.positionGroup === "Full Team";
+  // A drill with no position group set isn't restricted to one group either,
+  // same as "Full Team" — show it regardless of which filter is active.
+  return state.filter === "All" || drill.positionGroup === state.filter ||
+    drill.positionGroup === "Full Team" || !drill.positionGroup;
 }
 
 function renderDrills() {
@@ -126,9 +129,9 @@ function renderDrill(drill) {
       ${drill.startTime ? `<span class="drill-time">${drill.startTime}</span>` : ""}
       <div class="drill-body">
         <p class="drill-name">${drill.drillName}</p>
-        <p class="drill-meta">${meta}</p>
+        ${meta ? `<p class="drill-meta">${meta}</p>` : ""}
       </div>
-      <span class="position-tag">${drill.positionGroup || ""}</span>
+      ${drill.positionGroup ? `<span class="position-tag">${drill.positionGroup}</span>` : ""}
       ${hasVideo ? `<span class="drill-expand-icon">▶</span>` : ""}
     </div>
     ${drill.notes ? `<div class="drill-notes">${drill.notes}</div>` : ""}

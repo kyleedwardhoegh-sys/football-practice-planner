@@ -139,10 +139,23 @@ function recomputeSchedule(sheet) {
   for (var row = TABLE_START_ROW; row <= lastRow; row++) {
     var drillName = sheet.getRange(row, COL_DRILL_NAME).getValue();
     if (!drillName) continue;
+    var startCell = sheet.getRange(row, COL_START_TIME);
     var duration = Number(sheet.getRange(row, COL_DURATION).getValue()) || 0;
+
+    // Duration is the one field the schedule can't work without — flag it
+    // clearly instead of silently collapsing every later drill onto the
+    // same start time.
+    if (!duration) {
+      startCell.setNumberFormat('@').setFontColor('#c0392b').setValue('Needs duration');
+      cursor = null;
+      continue;
+    }
+
     if (cursor) {
-      sheet.getRange(row, COL_START_TIME).setValue(cursor).setNumberFormat('h:mm am/pm');
+      startCell.setNumberFormat('h:mm am/pm').setFontColor(null).setValue(cursor);
       cursor = new Date(cursor.getTime() + duration * 60000);
+    } else {
+      startCell.setNumberFormat('h:mm am/pm').setFontColor(null).setValue('');
     }
     totalUsed += duration;
   }
