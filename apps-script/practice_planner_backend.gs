@@ -12,6 +12,10 @@ var PLAN_SHEET = 'Practice Plan';
 var POSITION_GROUPS = ['QB', 'RB', 'WR', 'OL', 'DL', 'LB', 'DB', 'Special Teams', 'Full Team'];
 var DRILL_TYPES = ['Blocking', 'Tackling', 'Route Running', 'Ball Security', 'Conditioning', 'Agility', 'Special Teams', 'Fundamentals'];
 
+// Practice Plan column numbers (1-indexed, matches the header row below).
+var COL_DATE = 1, COL_PERIOD_ORDER = 2, COL_PERIOD_NAME = 3, COL_START_TIME = 4,
+    COL_DURATION = 5, COL_POSITION_GROUP = 6, COL_DRILL_NAME = 7, COL_NOTES = 8;
+
 // ------------------------------------------------------------
 // STEP 1 — Run this ONCE from the Apps Script editor
 // (Select "setupSheetStructure" in the function dropdown, click Run)
@@ -59,6 +63,92 @@ function setupSheetStructure() {
 }
 
 // ------------------------------------------------------------
+// LIVE DATA-ENTRY AUTOMATION for Practice Plan
+// (a "simple trigger" — Apps Script runs this automatically on every
+// edit in the sheet, no deployment or manual Run needed, just save.)
+// ------------------------------------------------------------
+function onEdit(e) {
+  var sheet = e.range.getSheet();
+  if (sheet.getName() !== PLAN_SHEET) return;
+  var row = e.range.getRow();
+  if (row === 1) return; // header
+  var col = e.range.getColumn();
+
+  if (col === COL_DRILL_NAME) {
+    fillDrillDefaults(sheet, row);
+    advanceToNextRow(sheet, row);
+  }
+
+  if (col === COL_DRILL_NAME || col === COL_START_TIME || col === COL_PERIOD_ORDER ||
+      col === COL_PERIOD_NAME || col === COL_DURATION) {
+    var dateVal = sheet.getRange(row, COL_DATE).getValue();
+    if (dateVal) recomputeStartTimesForDate(sheet, dateVal);
+  }
+}
+
+// Selecting a drill fills in its usual Position Group + Duration from the
+// Library. Only fires off the Drill Name cell, so a later manual tweak to
+// Position Group (e.g. running a normally-Full-Team drill with just WR
+// today) is never clobbered unless the Drill Name itself changes again.
+function fillDrillDefaults(sheet, row) {
+  var drillName = sheet.getRange(row, COL_DRILL_NAME).getValue();
+  if (!drillName) return;
+  var match = getLibrary().filter(function (l) { return l['Drill Name'] === drillName; })[0];
+  if (!match) return;
+  sheet.getRange(row, COL_POSITION_GROUP).setValue(match['Position Group'] || '');
+  sheet.getRange(row, COL_DURATION).setValue(match['Typical Duration (min)'] || '');
+}
+
+function advanceToNextRow(sheet, row) {
+  sheet.setActiveSelection(sheet.getRange(row + 1, COL_DRILL_NAME));
+}
+
+// The first period of a date is the anchor — its Start Time is whatever the
+// coach typed in. Every later period's Start Time is computed as the
+// previous period's Start Time + the longest drill duration in that period
+// (so the period can't be marked "over" before its slowest station finishes).
+// Rows sharing the same Period Order + Period Name always end up with the
+// same Start Time, since they run in parallel.
+function recomputeStartTimesForDate(sheet, dateVal) {
+  var data = sheet.getDataRange().getValues();
+  var targetTime = normalizedDate(dateVal);
+
+  var groups = [];
+  var groupIndex = {};
+  for (var i = 1; i < data.length; i++) {
+    var r = data[i];
+    if (!r[COL_DATE - 1]) continue;
+    if (normalizedDate(r[COL_DATE - 1]).getTime() !== targetTime.getTime()) continue;
+    var key = r[COL_PERIOD_ORDER - 1] + '|' + r[COL_PERIOD_NAME - 1];
+    if (!(key in groupIndex)) {
+      groupIndex[key] = groups.length;
+      groups.push({ order: r[COL_PERIOD_ORDER - 1], rowIndexes: [] });
+    }
+    groups[groupIndex[key]].rowIndexes.push(i); // 0-based index into `data`
+  }
+  if (groups.length === 0) return;
+  groups.sort(function (a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0); });
+
+  var anchor = null;
+  groups[0].rowIndexes.forEach(function (idx) {
+    var v = data[idx][COL_START_TIME - 1];
+    if (!anchor && v instanceof Date) anchor = v;
+  });
+  if (!anchor) return; // no valid anchor time entered yet — nothing to cascade from
+
+  var cursor = new Date(anchor.getTime());
+  groups.forEach(function (group) {
+    var maxDuration = 0;
+    group.rowIndexes.forEach(function (idx) {
+      var d = Number(data[idx][COL_DURATION - 1]) || 0;
+      if (d > maxDuration) maxDuration = d;
+      sheet.getRange(idx + 1, COL_START_TIME).setValue(cursor).setNumberFormat('h:mm am/pm');
+    });
+    cursor = new Date(cursor.getTime() + maxDuration * 60000);
+  });
+}
+
+// ------------------------------------------------------------
 // WEB APP ENDPOINTS — called by the practice planner site
 // ------------------------------------------------------------
 function doGet(e) {
@@ -93,6 +183,15 @@ function normalizedDate(v) {
   var d = new Date(v);
   d.setHours(0, 0, 0, 0);
   return d;
+}
+
+// Start Time may be a real Sheets time value (auto-computed by onEdit) or
+// still plain typed text if nothing's cascaded yet — handle both.
+function formatTimeValue(v) {
+  if (v instanceof Date) {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'h:mm a');
+  }
+  return v || '';
 }
 
 function getPracticeDates() {
@@ -151,7 +250,7 @@ function getPractice(dateStr) {
       periodsMap[key] = {
         order: r['Period Order'],
         name: r['Period Name'],
-        startTime: r['Start Time'],
+        startTime: formatTimeValue(r['Start Time']),
         duration: r['Duration (min)'],
         drills: []
       };
