@@ -14,21 +14,21 @@
 <body>
 
 <header class="top-bar">
-  <button class="nav-btn" id="btn-prev">&larr;</button>
-  <div class="date-block">
-    <div id="date-badge" class="date-badge" hidden></div>
-    <h1 id="date-heading">Practice Plan</h1>
+  <h1 id="date-heading">Practice Plan</h1>
+  <p id="subheading" class="subheading"></p>
+  <div class="progress-track" id="progress-track" hidden>
+    <div class="progress-fill" id="progress-fill"></div>
   </div>
-  <button class="nav-btn" id="btn-next">&rarr;</button>
+  <p id="time-summary" class="time-summary"></p>
 </header>
 
 <div class="filter-row" id="filter-row"></div>
 
-<main id="period-list" class="period-list"></main>
+<main id="drill-list" class="drill-list"></main>
 
 <div id="empty-state" class="empty-state" hidden>
   <div class="empty-emoji">🏈</div>
-  <p>No practice scheduled for this date.</p>
+  <p>No drills added to this practice yet.</p>
 </div>
 
 <script src="app.js"></script>

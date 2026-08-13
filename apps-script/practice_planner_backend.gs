@@ -1,10 +1,17 @@
 // ============================================================
 // FOOTBALL PRACTICE PLANNER — Google Apps Script Backend
 // ============================================================
-// Read-only API in front of two sheet tabs:
-//   Drill Library  — the reusable catalog of drills
-//   Practice Plan  — which drills happen, when, for which period/group
-// Coaches edit the sheet directly; the web app just displays it.
+// Two tabs:
+//   Drill Library — the reusable catalog of drills (coach maintains this)
+//   Practice Plan — ONE current/live practice: a small info block
+//                    (Date, Start Time, Total Duration) filled in once,
+//                    then a simple sequential list of drills — pick the
+//                    first drill, then the next, and so on. Position
+//                    Group, Duration, Start Time, and Notes all fill
+//                    themselves in from the Library and from cascading
+//                    off the practice Start Time.
+// Old practices aren't archived yet — this sheet always reflects
+// whichever practice was entered most recently.
 // ============================================================
 
 var LIBRARY_SHEET = 'Drill Library';
@@ -12,84 +19,100 @@ var PLAN_SHEET = 'Practice Plan';
 var POSITION_GROUPS = ['QB', 'RB', 'WR', 'OL', 'DL', 'LB', 'DB', 'Special Teams', 'Full Team'];
 var DRILL_TYPES = ['Blocking', 'Tackling', 'Route Running', 'Ball Security', 'Conditioning', 'Agility', 'Special Teams', 'Fundamentals'];
 
-// Practice Plan column numbers (1-indexed, matches the header row below).
-var COL_DATE = 1, COL_PERIOD_ORDER = 2, COL_PERIOD_NAME = 3, COL_START_TIME = 4,
-    COL_DURATION = 5, COL_POSITION_GROUP = 6, COL_DRILL_NAME = 7, COL_NOTES = 8;
+// Practice Plan layout (1-indexed rows/cols).
+var ROW_PRACTICE_DATE = 1, ROW_START_TIME = 2, ROW_TOTAL_DURATION = 3, ROW_USED_REMAINING = 4;
+var INFO_VALUE_COL = 2; // column B holds the values for the rows above
+var TABLE_HEADER_ROW = 6, TABLE_START_ROW = 7;
+var COL_DRILL_NAME = 1, COL_POSITION_GROUP = 2, COL_DURATION = 3, COL_START_TIME = 4, COL_NOTES = 5;
 
 // ------------------------------------------------------------
 // STEP 1 — Run this ONCE from the Apps Script editor
 // (Select "setupSheetStructure" in the function dropdown, click Run)
+// Rebuilds Practice Plan's layout. Leaves Drill Library alone if it
+// already has content, so re-running this is safe.
 // ------------------------------------------------------------
 function setupSheetStructure() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  // --- Drill Library ---
+  // --- Drill Library --- (only initialized if empty; never wipes existing drills)
   var lib = ss.getSheetByName(LIBRARY_SHEET) || ss.insertSheet(LIBRARY_SHEET);
-  lib.clear();
-  var libHeaders = ['Drill Name', 'YouTube Link', 'Position Group', 'Drill Type', 'Typical Duration (min)', 'Equipment', 'Notes'];
-  lib.getRange(1, 1, 1, libHeaders.length).setValues([libHeaders]);
-  lib.getRange(1, 1, 1, libHeaders.length).setFontWeight('bold');
-  lib.getRange(2, 3, 500, 1).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireValueInList(POSITION_GROUPS, true).build()
-  );
-  lib.getRange(2, 4, 500, 1).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireValueInList(DRILL_TYPES, true).build()
-  );
-  lib.setColumnWidths(1, libHeaders.length, 160);
+  if (lib.getLastRow() === 0) {
+    var libHeaders = ['Drill Name', 'YouTube Link', 'Position Group', 'Drill Type', 'Typical Duration (min)', 'Equipment', 'Notes'];
+    lib.getRange(1, 1, 1, libHeaders.length).setValues([libHeaders]);
+    lib.getRange(1, 1, 1, libHeaders.length).setFontWeight('bold');
+    lib.getRange(2, 3, 500, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(POSITION_GROUPS, true).build()
+    );
+    lib.getRange(2, 4, 500, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(DRILL_TYPES, true).build()
+    );
+    lib.setColumnWidths(1, libHeaders.length, 160);
+  }
 
-  // --- Practice Plan ---
-  // One row per (period, position group) so a single time block can run
-  // different drills for different groups at once (station-style periods).
-  // Rows sharing the same Date + Period Order + Period Name are grouped
-  // into one period by the app.
+  // --- Practice Plan --- (always rebuilt to this layout; it's meant to be
+  // overwritten each time you plan a new practice, so this is safe to re-run)
   var plan = ss.getSheetByName(PLAN_SHEET) || ss.insertSheet(PLAN_SHEET);
   plan.clear();
-  var planHeaders = ['Date', 'Period Order', 'Period Name', 'Start Time', 'Duration (min)', 'Position Group', 'Drill Name', 'Notes'];
-  plan.getRange(1, 1, 1, planHeaders.length).setValues([planHeaders]);
-  plan.getRange(1, 1, 1, planHeaders.length).setFontWeight('bold');
-  plan.getRange(2, 6, 1000, 1).setDataValidation(
+
+  plan.getRange(ROW_PRACTICE_DATE, 1).setValue('Practice Date');
+  plan.getRange(ROW_START_TIME, 1).setValue('Start Time');
+  plan.getRange(ROW_TOTAL_DURATION, 1).setValue('Total Duration (min)');
+  plan.getRange(ROW_USED_REMAINING, 1).setValue('Time Used / Remaining');
+  plan.getRange(1, 1, 4, 1).setFontWeight('bold');
+  plan.getRange(ROW_USED_REMAINING, INFO_VALUE_COL).setValue('0 min used so far');
+
+  var headers = ['Drill Name', 'Position Group', 'Duration (min)', 'Start Time', 'Notes'];
+  plan.getRange(TABLE_HEADER_ROW, 1, 1, headers.length).setValues([headers]);
+  plan.getRange(TABLE_HEADER_ROW, 1, 1, headers.length).setFontWeight('bold');
+
+  plan.getRange(TABLE_START_ROW, COL_POSITION_GROUP, 500, 1).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInList(POSITION_GROUPS, true).build()
   );
-  plan.getRange(2, 7, 1000, 1).setDataValidation(
+  plan.getRange(TABLE_START_ROW, COL_DRILL_NAME, 500, 1).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInRange(lib.getRange('A2:A500'), true).build()
   );
-  plan.setColumnWidths(1, planHeaders.length, 150);
+  plan.setColumnWidths(1, headers.length, 150);
 
   SpreadsheetApp.getUi().alert(
-    'Setup complete!\n\nNext: fill in "Drill Library" with your drills (name, video link, position group, ' +
-    'drill type, typical duration, equipment). Then use "Practice Plan" to build out each practice date, ' +
-    'one row per period/position-group combo — give rows in the same period the same Period Order and Period Name.'
+    'Setup complete!\n\nAt the top of "Practice Plan", fill in Practice Date, Start Time, and Total Duration (min) ' +
+    'once per practice. Then just pick drills in order down the Drill Name column — Position Group, Duration, ' +
+    'Notes, and Start Time all fill themselves in, and row 4 will show your used/remaining time as you go.'
   );
 }
 
 // ------------------------------------------------------------
 // LIVE DATA-ENTRY AUTOMATION for Practice Plan
-// (a "simple trigger" — Apps Script runs this automatically on every
-// edit in the sheet, no deployment or manual Run needed, just save.)
+// (a "simple trigger" — runs automatically on every edit, no
+// deployment or manual Run needed, just save the script.)
 // ------------------------------------------------------------
 function onEdit(e) {
   var sheet = e.range.getSheet();
   if (sheet.getName() !== PLAN_SHEET) return;
   var row = e.range.getRow();
-  if (row === 1) return; // header
   var col = e.range.getColumn();
+
+  // Practice Start Time or Total Duration changed — recompute everything.
+  if ((row === ROW_START_TIME || row === ROW_TOTAL_DURATION) && col === INFO_VALUE_COL) {
+    recomputeSchedule(sheet);
+    return;
+  }
+
+  if (row < TABLE_START_ROW) return;
 
   if (col === COL_DRILL_NAME) {
     fillDrillDefaults(sheet, row);
     advanceToNextRow(sheet, row);
   }
 
-  if (col === COL_DRILL_NAME || col === COL_START_TIME || col === COL_PERIOD_ORDER ||
-      col === COL_PERIOD_NAME || col === COL_DURATION) {
-    var dateVal = sheet.getRange(row, COL_DATE).getValue();
-    if (dateVal) recomputeStartTimesForDate(sheet, dateVal);
+  if (col === COL_DRILL_NAME || col === COL_DURATION) {
+    recomputeSchedule(sheet);
   }
 }
 
-// Selecting a drill fills in its usual Position Group + Duration from the
-// Library. Only fires off the Drill Name cell, so a later manual tweak to
-// Position Group (e.g. running a normally-Full-Team drill with just WR
-// today) is never clobbered unless the Drill Name itself changes again.
+// Picking a drill fills in its usual Position Group, Duration, and Notes
+// from the Library. Only fires off the Drill Name cell, so a later manual
+// tweak (e.g. shortening a drill today) is never clobbered unless the
+// Drill Name itself changes again.
 function fillDrillDefaults(sheet, row) {
   var drillName = sheet.getRange(row, COL_DRILL_NAME).getValue();
   if (!drillName) return;
@@ -97,55 +120,44 @@ function fillDrillDefaults(sheet, row) {
   if (!match) return;
   sheet.getRange(row, COL_POSITION_GROUP).setValue(match['Position Group'] || '');
   sheet.getRange(row, COL_DURATION).setValue(match['Typical Duration (min)'] || '');
+  sheet.getRange(row, COL_NOTES).setValue(match['Notes'] || '');
 }
 
 function advanceToNextRow(sheet, row) {
   sheet.setActiveSelection(sheet.getRange(row + 1, COL_DRILL_NAME));
 }
 
-// The first period of a date is the anchor — its Start Time is whatever the
-// coach typed in. Every later period's Start Time is computed as the
-// previous period's Start Time + the longest drill duration in that period
-// (so the period can't be marked "over" before its slowest station finishes).
-// Rows sharing the same Period Order + Period Name always end up with the
-// same Start Time, since they run in parallel.
-function recomputeStartTimesForDate(sheet, dateVal) {
-  var data = sheet.getDataRange().getValues();
-  var targetTime = normalizedDate(dateVal);
+// Cascades Start Time down the drill list from the practice's Start Time
+// (row 2), each drill starting when the previous one's duration ends, and
+// updates the used/remaining readout against Total Duration (row 3).
+function recomputeSchedule(sheet) {
+  var startTimeVal = sheet.getRange(ROW_START_TIME, INFO_VALUE_COL).getValue();
+  var lastRow = sheet.getLastRow();
+  var totalUsed = 0;
+  var cursor = startTimeVal instanceof Date ? new Date(startTimeVal.getTime()) : null;
 
-  var groups = [];
-  var groupIndex = {};
-  for (var i = 1; i < data.length; i++) {
-    var r = data[i];
-    if (!r[COL_DATE - 1]) continue;
-    if (normalizedDate(r[COL_DATE - 1]).getTime() !== targetTime.getTime()) continue;
-    var key = r[COL_PERIOD_ORDER - 1] + '|' + r[COL_PERIOD_NAME - 1];
-    if (!(key in groupIndex)) {
-      groupIndex[key] = groups.length;
-      groups.push({ order: r[COL_PERIOD_ORDER - 1], rowIndexes: [] });
+  for (var row = TABLE_START_ROW; row <= lastRow; row++) {
+    var drillName = sheet.getRange(row, COL_DRILL_NAME).getValue();
+    if (!drillName) continue;
+    var duration = Number(sheet.getRange(row, COL_DURATION).getValue()) || 0;
+    if (cursor) {
+      sheet.getRange(row, COL_START_TIME).setValue(cursor).setNumberFormat('h:mm am/pm');
+      cursor = new Date(cursor.getTime() + duration * 60000);
     }
-    groups[groupIndex[key]].rowIndexes.push(i); // 0-based index into `data`
+    totalUsed += duration;
   }
-  if (groups.length === 0) return;
-  groups.sort(function (a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0); });
 
-  var anchor = null;
-  groups[0].rowIndexes.forEach(function (idx) {
-    var v = data[idx][COL_START_TIME - 1];
-    if (!anchor && v instanceof Date) anchor = v;
-  });
-  if (!anchor) return; // no valid anchor time entered yet — nothing to cascade from
-
-  var cursor = new Date(anchor.getTime());
-  groups.forEach(function (group) {
-    var maxDuration = 0;
-    group.rowIndexes.forEach(function (idx) {
-      var d = Number(data[idx][COL_DURATION - 1]) || 0;
-      if (d > maxDuration) maxDuration = d;
-      sheet.getRange(idx + 1, COL_START_TIME).setValue(cursor).setNumberFormat('h:mm am/pm');
-    });
-    cursor = new Date(cursor.getTime() + maxDuration * 60000);
-  });
+  var totalDuration = Number(sheet.getRange(ROW_TOTAL_DURATION, INFO_VALUE_COL).getValue()) || 0;
+  var summary;
+  if (totalDuration) {
+    var remaining = totalDuration - totalUsed;
+    summary = remaining >= 0
+      ? (totalUsed + ' / ' + totalDuration + ' min used (' + remaining + ' min remaining)')
+      : (totalUsed + ' / ' + totalDuration + ' min used (' + Math.abs(remaining) + ' min OVER)');
+  } else {
+    summary = totalUsed + ' min used so far';
+  }
+  sheet.getRange(ROW_USED_REMAINING, INFO_VALUE_COL).setValue(summary);
 }
 
 // ------------------------------------------------------------
@@ -153,9 +165,8 @@ function recomputeStartTimesForDate(sheet, dateVal) {
 // ------------------------------------------------------------
 function doGet(e) {
   var action = e.parameter.action || 'getPractice';
-  if (action === 'getPractice') return jsonResponse(getPractice(e.parameter.date));
+  if (action === 'getPractice') return jsonResponse(getPractice());
   if (action === 'getLibrary') return jsonResponse(getLibrary());
-  if (action === 'getPracticeDates') return jsonResponse(getPracticeDates());
   return jsonResponse({ error: 'unknown action' });
 }
 
@@ -179,14 +190,8 @@ function getLibrary() {
   return sheetToObjects(SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LIBRARY_SHEET));
 }
 
-function normalizedDate(v) {
-  var d = new Date(v);
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-// Start Time may be a real Sheets time value (auto-computed by onEdit) or
-// still plain typed text if nothing's cascaded yet — handle both.
+// Start Time may be a real Sheets time value (auto-computed) or still
+// blank/plain text if nothing's cascaded yet — handle both gracefully.
 function formatTimeValue(v) {
   if (v instanceof Date) {
     return Utilities.formatDate(v, Session.getScriptTimeZone(), 'h:mm a');
@@ -194,81 +199,42 @@ function formatTimeValue(v) {
   return v || '';
 }
 
-function getPracticeDates() {
-  var plan = sheetToObjects(SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PLAN_SHEET));
-  var seen = {};
-  var dates = [];
-  plan.forEach(function (p) {
-    var d = normalizedDate(p['Date']);
-    var key = d.getTime();
-    if (!seen[key]) {
-      seen[key] = true;
-      dates.push(d);
-    }
-  });
-  dates.sort(function (a, b) { return a.getTime() - b.getTime(); });
-  return dates.map(function (d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); });
-}
-
-// Resolves which date to show: the exact date if given; otherwise today's
-// practice if there is one; otherwise the next upcoming practice; otherwise
-// the most recent past one. Returning the resolved date lets the frontend
-// show "Next practice: Thu 8/14" instead of implying today when it isn't.
-function getPractice(dateStr) {
+function getPractice() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var plan = sheetToObjects(ss.getSheetByName(PLAN_SHEET));
+  var plan = ss.getSheetByName(PLAN_SHEET);
   var library = getLibrary();
   var libByName = {};
   library.forEach(function (l) { libByName[l['Drill Name']] = l; });
 
-  var targetDate;
-  if (dateStr) {
-    targetDate = normalizedDate(dateStr);
-  } else {
-    var today = normalizedDate(new Date());
-    var allDates = plan.map(function (p) { return normalizedDate(p['Date']); });
-    var hasToday = allDates.some(function (d) { return d.getTime() === today.getTime(); });
-    if (hasToday) {
-      targetDate = today;
-    } else {
-      var future = allDates.filter(function (d) { return d.getTime() > today.getTime(); })
-        .sort(function (a, b) { return a.getTime() - b.getTime(); });
-      var past = allDates.filter(function (d) { return d.getTime() < today.getTime(); })
-        .sort(function (a, b) { return b.getTime() - a.getTime(); });
-      targetDate = future.length ? future[0] : (past.length ? past[0] : today);
-    }
+  var practiceDate = plan.getRange(ROW_PRACTICE_DATE, INFO_VALUE_COL).getValue();
+  var startTime = plan.getRange(ROW_START_TIME, INFO_VALUE_COL).getValue();
+  var totalDuration = plan.getRange(ROW_TOTAL_DURATION, INFO_VALUE_COL).getValue();
+
+  var lastRow = plan.getLastRow();
+  var drills = [];
+  if (lastRow >= TABLE_START_ROW) {
+    var tableValues = plan.getRange(TABLE_START_ROW, 1, lastRow - TABLE_START_ROW + 1, 5).getValues();
+    tableValues.forEach(function (r) {
+      var drillName = r[COL_DRILL_NAME - 1];
+      if (!drillName) return;
+      var lib = libByName[drillName] || {};
+      drills.push({
+        drillName: drillName,
+        positionGroup: r[COL_POSITION_GROUP - 1],
+        duration: r[COL_DURATION - 1],
+        startTime: formatTimeValue(r[COL_START_TIME - 1]),
+        notes: r[COL_NOTES - 1],
+        youtubeLink: lib['YouTube Link'] || '',
+        drillType: lib['Drill Type'] || '',
+        equipment: lib['Equipment'] || ''
+      });
+    });
   }
 
-  var rows = plan.filter(function (p) { return normalizedDate(p['Date']).getTime() === targetDate.getTime(); });
-  rows.sort(function (a, b) { return (Number(a['Period Order']) || 0) - (Number(b['Period Order']) || 0); });
-
-  var periodsMap = {};
-  var order = [];
-  rows.forEach(function (r) {
-    var key = r['Period Order'] + '|' + r['Period Name'];
-    if (!periodsMap[key]) {
-      periodsMap[key] = {
-        order: r['Period Order'],
-        name: r['Period Name'],
-        startTime: formatTimeValue(r['Start Time']),
-        duration: r['Duration (min)'],
-        drills: []
-      };
-      order.push(key);
-    }
-    var lib = libByName[r['Drill Name']] || {};
-    periodsMap[key].drills.push({
-      positionGroup: r['Position Group'],
-      drillName: r['Drill Name'],
-      notes: r['Notes'],
-      youtubeLink: lib['YouTube Link'] || '',
-      drillType: lib['Drill Type'] || '',
-      equipment: lib['Equipment'] || ''
-    });
-  });
-
   return {
-    date: Utilities.formatDate(targetDate, Session.getScriptTimeZone(), 'yyyy-MM-dd'),
-    periods: order.map(function (k) { return periodsMap[k]; })
+    date: practiceDate instanceof Date ? Utilities.formatDate(practiceDate, Session.getScriptTimeZone(), 'EEEE, MMM d') : (practiceDate || ''),
+    startTime: formatTimeValue(startTime),
+    totalDuration: totalDuration || null,
+    drills: drills
   };
 }

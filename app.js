@@ -1,9 +1,7 @@
 const API_BASE = "https://script.google.com/macros/s/AKfycbx7cbXUqEhBbsJKEeOvEIA_JQspWPChcIt_tgyz4a-AaSjJWSmfHzdmEl5CaDKMoGyN/exec";
 
 const state = {
-  practiceDates: [],
-  currentDate: null,
-  periods: [],
+  practice: null,
   filter: "All",
 };
 
@@ -18,7 +16,7 @@ async function apiGet(action, params = {}) {
   return res.json();
 }
 
-// ---------- YouTube helpers (same approach as the workout hub) ----------
+// ---------- YouTube helpers ----------
 
 function extractYouTubeId(url) {
   if (!url) return null;
@@ -40,60 +38,44 @@ function embedUrl(youtubeLink) {
   return id ? `https://www.youtube.com/embed/${id}?autoplay=1` : "";
 }
 
-// ---------- Date helpers ----------
-
-function parseLocalDate(dateStr) {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function formatHeading(dateStr) {
-  return parseLocalDate(dateStr).toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function dateBadge(dateStr) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const d = parseLocalDate(dateStr);
-  d.setHours(0, 0, 0, 0);
-  if (d.getTime() === today.getTime()) return "Today";
-  if (d.getTime() > today.getTime()) return "Next Practice";
-  return "Past Practice";
-}
-
 // ---------- Load & render ----------
 
-async function loadPractice(dateStr) {
-  const data = await apiGet("getPractice", dateStr ? { date: dateStr } : {});
-  state.currentDate = data.date;
-  state.periods = data.periods || [];
-  state.filter = "All";
+async function init() {
+  state.practice = await apiGet("getPractice");
   render();
 }
 
-async function init() {
-  const [dates] = await Promise.all([apiGet("getPracticeDates")]);
-  state.practiceDates = dates;
-  await loadPractice();
-}
-
 function render() {
-  document.getElementById("date-heading").textContent = formatHeading(state.currentDate);
-  const badgeEl = document.getElementById("date-badge");
-  badgeEl.textContent = dateBadge(state.currentDate);
-  badgeEl.hidden = false;
+  const p = state.practice;
+  document.getElementById("date-heading").textContent = p.date || "Practice Plan";
+  document.getElementById("subheading").textContent = p.startTime ? `Starts ${p.startTime}` : "";
+
+  const used = p.drills.reduce((sum, d) => sum + (Number(d.duration) || 0), 0);
+  const summaryEl = document.getElementById("time-summary");
+  const trackEl = document.getElementById("progress-track");
+  const fillEl = document.getElementById("progress-fill");
+  if (p.totalDuration) {
+    const remaining = p.totalDuration - used;
+    summaryEl.textContent = remaining >= 0
+      ? `${used} / ${p.totalDuration} min planned — ${remaining} min remaining`
+      : `${used} / ${p.totalDuration} min planned — ${Math.abs(remaining)} min over`;
+    trackEl.hidden = false;
+    fillEl.style.width = `${Math.min(100, (used / p.totalDuration) * 100)}%`;
+    fillEl.classList.toggle("over", remaining < 0);
+  } else if (used) {
+    summaryEl.textContent = `${used} min planned so far`;
+    trackEl.hidden = true;
+  } else {
+    summaryEl.textContent = "";
+    trackEl.hidden = true;
+  }
 
   renderFilters();
-  renderPeriods();
+  renderDrills();
 }
 
 function renderFilters() {
-  const groups = new Set();
-  state.periods.forEach((p) => p.drills.forEach((d) => groups.add(d.positionGroup)));
+  const groups = new Set(state.practice.drills.map((d) => d.positionGroup).filter(Boolean));
   const row = document.getElementById("filter-row");
   const chips = ["All", ...Array.from(groups).sort()];
   row.innerHTML = chips
@@ -111,43 +93,22 @@ function drillMatchesFilter(drill) {
   return state.filter === "All" || drill.positionGroup === state.filter || drill.positionGroup === "Full Team";
 }
 
-function renderPeriods() {
-  const listEl = document.getElementById("period-list");
+function renderDrills() {
+  const listEl = document.getElementById("drill-list");
   const emptyEl = document.getElementById("empty-state");
   listEl.innerHTML = "";
 
-  const visiblePeriods = state.periods
-    .map((p) => ({ ...p, drills: p.drills.filter(drillMatchesFilter) }))
-    .filter((p) => p.drills.length > 0);
+  const visible = state.practice.drills
+    .map((d, i) => ({ ...d, order: i + 1 }))
+    .filter(drillMatchesFilter);
 
-  if (visiblePeriods.length === 0) {
+  if (visible.length === 0) {
     emptyEl.hidden = false;
     return;
   }
   emptyEl.hidden = true;
 
-  visiblePeriods.forEach((period) => listEl.appendChild(renderPeriod(period)));
-}
-
-function renderPeriod(period) {
-  const el = document.createElement("div");
-  el.className = "period";
-
-  const timeLabel = [period.startTime, period.duration ? `${period.duration} min` : ""]
-    .filter(Boolean)
-    .join(" · ");
-
-  el.innerHTML = `
-    <div class="period-header">
-      <p class="period-name">${period.name || "Period"}</p>
-      ${timeLabel ? `<span class="period-time">${timeLabel}</span>` : ""}
-    </div>
-    <div class="drills"></div>
-  `;
-
-  const drillsEl = el.querySelector(".drills");
-  period.drills.forEach((d) => drillsEl.appendChild(renderDrill(d)));
-  return el;
+  visible.forEach((d) => listEl.appendChild(renderDrill(d)));
 }
 
 function renderDrill(drill) {
@@ -155,15 +116,19 @@ function renderDrill(drill) {
   card.className = "drill-card";
 
   const hasVideo = !!extractYouTubeId(drill.youtubeLink);
-  const meta = [drill.drillType, drill.equipment].filter(Boolean).join(" · ");
+  const meta = [drill.drillType, drill.duration ? `${drill.duration} min` : "", drill.equipment]
+    .filter(Boolean)
+    .join(" · ");
 
   card.innerHTML = `
     <div class="drill-main">
-      <span class="position-tag">${drill.positionGroup}</span>
+      <span class="order-badge">${drill.order}</span>
+      ${drill.startTime ? `<span class="drill-time">${drill.startTime}</span>` : ""}
       <div class="drill-body">
         <p class="drill-name">${drill.drillName}</p>
-        ${meta ? `<p class="drill-meta">${meta}</p>` : ""}
+        <p class="drill-meta">${meta}</p>
       </div>
+      <span class="position-tag">${drill.positionGroup || ""}</span>
       ${hasVideo ? `<span class="drill-expand-icon">▶</span>` : ""}
     </div>
     ${drill.notes ? `<div class="drill-notes">${drill.notes}</div>` : ""}
@@ -188,26 +153,6 @@ function toggleExpand(card, drill) {
     card.querySelector(".video-slot").innerHTML =
       `<iframe src="${embedUrl(drill.youtubeLink)}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
   }
-}
-
-// ---------- Prev/next navigation across actual practice dates ----------
-
-document.getElementById("btn-prev").addEventListener("click", () => navigate(-1));
-document.getElementById("btn-next").addEventListener("click", () => navigate(1));
-
-function navigate(step) {
-  const dates = state.practiceDates;
-  if (dates.length === 0) return;
-  let idx = dates.indexOf(state.currentDate);
-  if (idx === -1) {
-    // current date has no practice; anchor to nearest date in the requested direction
-    idx = dates.findIndex((d) => d > state.currentDate);
-    if (idx === -1) idx = dates.length;
-    if (step > 0) idx -= 1;
-  }
-  const nextIdx = idx + step;
-  if (nextIdx < 0 || nextIdx >= dates.length) return;
-  loadPractice(dates[nextIdx]);
 }
 
 init();
