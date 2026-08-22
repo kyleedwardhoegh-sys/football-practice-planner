@@ -150,11 +150,18 @@ function renderDrill(drill) {
       ${hasVideo ? `<span class="drill-expand-icon">▶</span>` : ""}
     </div>
     ${drill.notes ? `<div class="drill-notes">${drill.notes}</div>` : ""}
-    <div class="drill-video"><div class="video-slot"></div></div>
+    <div class="drill-video">
+      <button class="video-close-btn" aria-label="Close video">✕</button>
+      <div class="video-slot"></div>
+    </div>
   `;
 
   if (hasVideo) {
     card.querySelector(".drill-main").addEventListener("click", () => toggleExpand(card, drill));
+    card.querySelector(".video-close-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleExpand(card, drill);
+    });
   }
 
   return card;
